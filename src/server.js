@@ -11,6 +11,7 @@ import attributesRoutes from './routes/attributes.js';
 import mediaRoutes from './routes/media.js';
 import postsRoutes from './routes/posts.js';
 import verificationRoutes from './routes/verification.js';
+import { exchangeFixtureToken, rejectRevokedToken } from './routes/fixture-auth.js';
 import notificationsRoutes from './routes/notifications.js';
 
 dotenv.config();
@@ -26,6 +27,9 @@ app.use((req, res, next) => {
   console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
   next();
 });
+
+app.post('/token', express.urlencoded({ extended: false }), exchangeFixtureToken);
+app.use('/v1', rejectRevokedToken);
 
 // Account Management API
 app.use('/v1/accounts', accountsRoutes);

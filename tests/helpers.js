@@ -140,8 +140,8 @@ const TEST_DATA = {
 /**
  * Write test fixtures to data.json. Call in before() or beforeEach().
  */
-export function resetData() {
-    fs.writeFileSync(DATA_FILE, JSON.stringify(structuredClone(TEST_DATA), null, 2));
+export function resetData(data = TEST_DATA) {
+    fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2));
 }
 
 class MockSocket extends Duplex {
@@ -193,7 +193,7 @@ function buildUrl(pathname, query) {
     return queryString ? `${pathname}?${queryString}` : pathname;
 }
 
-async function performRequest(method, pathname, { body, query } = {}) {
+async function performRequest(method, pathname, { body, query, headers } = {}) {
     const socket = new MockSocket();
     const req = new http.IncomingMessage(socket);
     req.method = method;
@@ -201,7 +201,8 @@ async function performRequest(method, pathname, { body, query } = {}) {
     req.body = body;
     req.headers = {
         host: 'localhost',
-        connection: 'close'
+        connection: 'close',
+        ...headers
     };
 
     const res = new http.ServerResponse(req);
@@ -236,6 +237,7 @@ class TestRequest {
         this.pathname = pathname;
         this.requestBody = undefined;
         this.requestQuery = undefined;
+        this.requestHeaders = {};
     }
 
     send(body) {
@@ -248,10 +250,16 @@ class TestRequest {
         return this;
     }
 
+    set(name, value) {
+        this.requestHeaders[name.toLowerCase()] = value;
+        return this;
+    }
+
     async expect(status) {
         const response = await performRequest(this.method, this.pathname, {
             body: this.requestBody,
-            query: this.requestQuery
+            query: this.requestQuery,
+            headers: this.requestHeaders
         });
 
         assert.equal(response.status, status);

@@ -1,4 +1,5 @@
 import { faker } from '@faker-js/faker';
+import { onboardingData } from './onboarding-fixtures.js';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -118,7 +119,9 @@ const generateData = () => {
                     latitude: parseFloat(faker.location.latitude()),
                     longitude: parseFloat(faker.location.longitude())
                 },
+                openInfo: { status: "OPEN" },
                 metadata: {
+                    placeId: `mock-${locationId}`,
                     mapsUri: `https://maps.google.com/?cid=mock-${locationId}`,
                     newReviewUri: `https://search.google.com/local/writereview?placeid=mock-${locationId}`
                 }
@@ -237,7 +240,7 @@ const generateData = () => {
     return data;
 };
 
-const new_data = generateData();
+const new_data = process.argv[2] === '--onboarding' ? onboardingData(process.argv[3]) : generateData();
 fs.writeFileSync(DATA_FILE, JSON.stringify(new_data, null, 2));
 console.log("Successfully generated mock data in data.json!");
 console.log(`  Accounts:       ${new_data.accounts.length}`);
