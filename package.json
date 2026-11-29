@@ -5,7 +5,8 @@
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
-    "dev": "nodemon src/server.js",
+    "start:onboarding": "node src/server.js --onboarding",
+    "dev": "node --watch src/server.js",
     "seed": "node src/seed.js",
     "seed:onboarding": "node src/seed.js --onboarding",
     "test": "bash -c 'node --test --test-concurrency=1 tests/*.test.js'"
@@ -21,7 +22,6 @@
   },
   "devDependencies": {
     "@faker-js/faker": "^10.3.0",
-    "nodemon": "^3.1.14",
     "supertest": "^7.2.2"
   }
 }

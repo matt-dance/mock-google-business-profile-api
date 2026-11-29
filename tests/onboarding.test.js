@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import { onboardingData } from '../src/onboarding-fixtures.js';
+import { createMockApp } from '../src/server.js';
 import { getAgent, resetData } from './helpers.js';
 
 const api = getAgent();
+const credentialApi = getAgent(createMockApp({ fixtureCredentials: true }));
 const list = '/v1/accounts/700/locations';
 const east = '/v1/locations/701';
 const west = '/v1/locations/702';
@@ -76,22 +78,51 @@ describe('Merchant onboarding', () => {
 
     it('rejects a revoked bearer on protected routes without changing the location', async () => {
         for (const path of ['/v1/accounts', list, east, east + voice]) {
-            const { body, headers } = await api.get(path).set('Authorization', 'Bearer mock-revoked-access').expect(401);
+            const { body, headers } = await credentialApi.get(path).set('Authorization', 'Bearer mock-revoked-access').expect(401);
             assert.equal(body.error.status, 'UNAUTHENTICATED');
             assert.equal(headers['www-authenticate'], 'Bearer error="invalid_token"');
         }
-        const active = await api.get(east + voice).set('Authorization', 'Bearer mock-active-access').expect(200);
+        const active = await credentialApi.get(east + voice).set('Authorization', 'Bearer mock-active-access').expect(200);
         assert.deepEqual(active.body, verified);
     });
 
     it('refreshes the local active token and reports revocation as invalid_grant', async () => {
-        const refresh = token => api.post('/token').send({ grant_type: 'refresh_token', refresh_token: token });
+        const refresh = token => credentialApi.post('/token').send({ grant_type: 'refresh_token', refresh_token: token });
         const { body, headers } = await refresh('mock-active-refresh').expect(200);
         assert.equal(body.access_token, 'mock-active-access');
         assert.equal(headers['cache-control'], 'no-store');
         assert.deepEqual((await refresh('mock-revoked-refresh').expect(400)).body, { error: 'invalid_grant' });
-        const unsupported = await api.post('/token').send({ grant_type: 'authorization_code' }).expect(400);
+        const unsupported = await credentialApi.post('/token').send({ grant_type: 'authorization_code' }).expect(400);
         assert.equal(unsupported.body.error, 'unsupported_grant_type');
+    });
+
+    it('exposes the credential exchange only when the onboarding mode was selected', async () => {
+        await api.post('/token').send({ grant_type: 'refresh_token', refresh_token: 'mock-active-refresh' }).expect(404);
+        await api.get('/v1/accounts').expect(200);
+        await credentialApi.get('/v1/accounts').expect(401);
+        await credentialApi.get('/v1/accounts').set('Authorization', 'Bearer unknown-fixture').expect(401);
+        await credentialApi.get('/v1/accounts').set('Authorization', 'Bearer mock-active-access').expect(200);
+    });
+
+    it('refuses to enable fixture credentials in a production environment', () => {
+        const original = process.env.NODE_ENV;
+        try {
+            process.env.NODE_ENV = 'production';
+            assert.throws(() => createMockApp({ fixtureCredentials: true }), /disabled in production/);
+            assert.doesNotThrow(() => createMockApp());
+        } finally {
+            if (original === undefined) delete process.env.NODE_ENV;
+            else process.env.NODE_ENV = original;
+        }
+    });
+
+    it('accepts a local browser and rejects non-local hosts and origins in credential mode', async () => {
+        const accounts = () => credentialApi.get('/v1/accounts').set('Authorization', 'Bearer mock-active-access');
+        await accounts().set('Host', '127.0.0.1:8080').set('Origin', 'http://localhost:3000').expect(200);
+        await accounts().set('Host', 'other.example').expect(403);
+        await accounts().set('Origin', 'https://other.example').expect(403);
+        await accounts().set('Origin', 'null').expect(403);
+        await accounts().set('Sec-Fetch-Site', 'cross-site').expect(403);
     });
 
     it('rejects unknown scenario names and seeds fresh copies on each run', () => {

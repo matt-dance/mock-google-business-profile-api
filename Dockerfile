@@ -4,7 +4,7 @@ WORKDIR /usr/src/app
 
 COPY package*.json ./
 
-RUN npm install
+RUN npm ci
 
 COPY . .
 
@@ -12,5 +12,8 @@ COPY . .
 # RUN npm run seed
 
 EXPOSE 8080
+
+# Bridge the container network. Compose publishes the port on host loopback.
+ENV MOCK_BIND_HOST=0.0.0.0
 
 CMD ["npm", "start"]

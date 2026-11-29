@@ -193,7 +193,7 @@ function buildUrl(pathname, query) {
     return queryString ? `${pathname}?${queryString}` : pathname;
 }
 
-async function performRequest(method, pathname, { body, query, headers } = {}) {
+async function performRequest(application, method, pathname, { body, query, headers } = {}) {
     const socket = new MockSocket();
     const req = new http.IncomingMessage(socket);
     req.method = method;
@@ -213,7 +213,7 @@ async function performRequest(method, pathname, { body, query, headers } = {}) {
         res.on('error', reject);
     });
 
-    app.handle(req, res);
+    application.handle(req, res);
     await finished;
 
     const rawResponse = Buffer.concat(socket.responseChunks).toString('utf8');
@@ -232,7 +232,8 @@ async function performRequest(method, pathname, { body, query, headers } = {}) {
 }
 
 class TestRequest {
-    constructor(method, pathname) {
+    constructor(application, method, pathname) {
+        this.application = application;
         this.method = method;
         this.pathname = pathname;
         this.requestBody = undefined;
@@ -256,7 +257,7 @@ class TestRequest {
     }
 
     async expect(status) {
-        const response = await performRequest(this.method, this.pathname, {
+        const response = await performRequest(this.application, this.method, this.pathname, {
             body: this.requestBody,
             query: this.requestQuery,
             headers: this.requestHeaders
@@ -267,22 +268,22 @@ class TestRequest {
     }
 }
 
-export function getAgent() {
+export function getAgent(application = app) {
     return {
         get(pathname) {
-            return new TestRequest('GET', pathname);
+            return new TestRequest(application, 'GET', pathname);
         },
         post(pathname) {
-            return new TestRequest('POST', pathname);
+            return new TestRequest(application, 'POST', pathname);
         },
         patch(pathname) {
-            return new TestRequest('PATCH', pathname);
+            return new TestRequest(application, 'PATCH', pathname);
         },
         put(pathname) {
-            return new TestRequest('PUT', pathname);
+            return new TestRequest(application, 'PUT', pathname);
         },
         delete(pathname) {
-            return new TestRequest('DELETE', pathname);
+            return new TestRequest(application, 'DELETE', pathname);
         }
     };
 }
