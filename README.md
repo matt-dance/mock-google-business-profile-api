@@ -27,7 +27,7 @@ This mock server is aligned with the following **Google Business Profile API** v
 | Business Information | v1 | [locations](https://developers.google.com/my-business/reference/businessinformation/rest/v1/accounts.locations) |
 | Business Performance | v1 | [performance](https://developers.google.com/my-business/reference/performance/rest/v1/locations) |
 | Notifications | v1 | [notificationSetting](https://developers.google.com/my-business/reference/notifications/rest/v1/accounts) |
-| Verifications | v1 | [verifications](https://developers.google.com/my-business/reference/verificationmanagement/rest/v1/locations) |
+| Verifications | v1 | [verifications](https://developers.google.com/my-business/reference/verifications/rest/v1/locations/getVoiceOfMerchantState) |
 | Reviews | v4 (legacy) | [reviews](https://developers.google.com/my-business/reference/rest/v4/accounts.locations.reviews) |
 | Media | v4 (legacy) | [media](https://developers.google.com/my-business/reference/rest/v4/accounts.locations.media) |
 | Local Posts | v4 (legacy) | [localPosts](https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts) |
@@ -38,6 +38,7 @@ This mock server is aligned with the following **Google Business Profile API** v
 
 - [Quick Start](#-quick-start)
 - [Seeding Mock Data](#-seeding-mock-data)
+- [Testing merchant onboarding](#testing-merchant-onboarding)
 - [API Endpoints](#-api-endpoints)
 - [Using with Your App](#-using-with-your-app)
 - [Docker](#-docker)
@@ -63,7 +64,7 @@ npm run seed
 npm run dev
 ```
 
-The server will be running at **http://localhost:8080**.
+The server listens on **http://127.0.0.1:8080** by default. Set `MOCK_BIND_HOST` to use a different listening address for the ordinary mock.
 
 ---
 
@@ -104,6 +105,45 @@ Edit `src/seed.js` to change the number of entities, add custom fields, or adjus
 ### Resetting the Data
 
 Simply run `npm run seed` again to regenerate everything from scratch.
+
+### Testing merchant onboarding
+
+Use the same fictional account and Place IDs on every run. From the repository root, start the server with a verified shop.
+
+```bash
+npm ci
+npm run seed:onboarding -- verified
+npm run start:onboarding
+```
+
+In a second terminal, discover the account, list its branches, then check the east branch.
+
+```bash
+curl -s -H 'Authorization: Bearer mock-active-access' 'http://127.0.0.1:8080/v1/accounts'
+curl -s -H 'Authorization: Bearer mock-active-access' 'http://127.0.0.1:8080/v1/accounts/700/locations?readMask=name,title,storefrontAddress,metadata,openInfo,websiteUri'
+curl -s -H 'Authorization: Bearer mock-active-access' 'http://127.0.0.1:8080/v1/locations/701/VoiceOfMerchantState'
+```
+
+Both branches are named **Example Bicycle Repair**. West (`locations/702`, `mock-place-west`) appears first. East (`locations/701`, `mock-place-east`) has a different address and Place ID. The websites use reserved `.example` domains.
+
+| Case | How to select it | What the client sees for East |
+|---|---|---|
+| Verified | `npm run seed:onboarding -- verified` | Open with `hasVoiceOfMerchant: true` |
+| Pending | `npm run seed:onboarding -- pending` | Open with `hasVoiceOfMerchant: false` and `verify.hasPendingVerification: true` |
+| Closed | `npm run seed:onboarding -- closed` | `CLOSED_TEMPORARILY` with `hasVoiceOfMerchant: true` |
+| Wrong branch | `npm run seed:onboarding -- wrong-branch` | Only West is listed. A direct request for East returns 404. |
+| Revoked access | Use the revoked credentials below with any seed | Resource requests return 401. Refresh returns 400 with `invalid_grant`. |
+
+Each seed replaces `data.json`. The running server reads it on the next request. To test a transition, load the pending case and POST `{"pin":"123456"}` as JSON to `/v1/locations/701/verifications/1:complete` with the same active fixture bearer. The next voice check returns true. Run `npm run seed` to restore the usual randomly generated data.
+
+The onboarding command always listens on IPv4 loopback, accepts local clients and browser origins, and refuses to start when `NODE_ENV=production`. Its resource routes require the synthetic active bearer. Point only your test client's token URL at `http://127.0.0.1:8080/token` and use dummy client credentials. Exchange `mock-active-refresh` for `mock-active-access`, or try the revoked values below. All exchanges happen locally. Google's consent screen and live account access require a separate test with a consenting merchant. The ordinary `npm start` command retains its unauthenticated mock resource routes and leaves the token exchange disabled.
+
+```bash
+curl -i -H 'Authorization: Bearer mock-revoked-access' 'http://127.0.0.1:8080/v1/accounts'
+curl -i --data 'grant_type=refresh_token&refresh_token=mock-revoked-refresh' 'http://127.0.0.1:8080/token'
+```
+
+Location reads using `readMask` return the selected fields and use Google's `locations/{id}` name when requested. Omitting the mask preserves the original account-qualified response. The mock derives merchant voice from completed verification attempts. Google can also require actions such as resolving a duplicate or complying with policy. See Google's [location list](https://developers.google.com/my-business/reference/businessinformation/rest/v1/accounts.locations/list) and [Voice of Merchant reference](https://developers.google.com/my-business/reference/verifications/rest/v1/locations/getVoiceOfMerchantState).
 
 ---
 
@@ -173,7 +213,7 @@ Supports query params: `dailyMetrics`, `dailyRange.startDate.*`, `dailyRange.end
 | `POST` | `/v1/locations/:locationId:verify` | Start verification |
 | `GET` | `/v1/locations/:locationId/verifications` | List verifications |
 | `POST` | `/v1/locations/:loc/verifications/:id:complete` | Complete verification |
-| `GET` | `/v1/locations/:locationId/voice_of_merchant_state` | Voice of Merchant state |
+| `GET` | `/v1/locations/:locationId/VoiceOfMerchantState` | Voice of Merchant state. The original `/voice_of_merchant_state` suffix is also supported. |
 
 ---
 
@@ -227,7 +267,7 @@ docker-compose logs -f
 docker-compose down
 ```
 
-The Docker setup uses a volume mount, so `data.json` persists between container restarts and is accessible from your host machine.
+Compose publishes the ordinary mock on the host loopback interface. Its volume mount keeps `data.json` between container restarts. Run `npm run start:onboarding` directly on the host for local credential tests.
 
 ---
 

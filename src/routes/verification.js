@@ -45,9 +45,8 @@ router.post(/^\/locations\/([^/]+)\/verifications\/(.+):complete$/, (req, res) =
     const locationId = req.params[0];
     const verificationId = req.params[1];
 
-    const index = (data.verifications || []).findIndex(v =>
-        v.name.includes(`/locations/${locationId}/verifications/${verificationId}`)
-    );
+    const resource = `locations/${locationId}/verifications/${verificationId}`;
+    const index = (data.verifications || []).findIndex(v => v.name === resource || v.name.endsWith('/' + resource));
 
     if (index !== -1) {
         // Accept any PIN for mock purposes
@@ -71,13 +70,23 @@ router.post(/^\/locations\/(.+):fetchVerificationOptions$/, (req, res) => {
     });
 });
 
-// GET /v1/locations/:locationId/VoiceOfMerchantState (getVoiceOfMerchantState)
-router.get('/locations/:locationId/voice_of_merchant_state', (req, res) => {
-    res.json({
-        name: `locations/${req.params.locationId}/voiceOfMerchantState`,
-        hasVoiceOfMerchant: true,
-        hasBusinessAuthority: true
-    });
+// Verification and opening hours/status are independent. A closed, verified branch can still have voice.
+router.get(['/locations/:locationId/VoiceOfMerchantState', '/locations/:locationId/voice_of_merchant_state'], (req, res) => {
+    const data = readData();
+    const resource = `locations/${req.params.locationId}`;
+    const location = data.locations.find(item => item.name === resource || item.name.endsWith('/' + resource));
+    if (!location) {
+        return res.status(404).json({ error: { code: 404, status: 'NOT_FOUND', message: 'Location not found.' } });
+    }
+
+    const attempts = (data.verifications || []).filter(item =>
+        item.name.startsWith(location.name + '/verifications/') || item.name.startsWith(resource + '/verifications/')
+    );
+    const verified = attempts.some(item => item.state === 'COMPLETED');
+    const state = { hasVoiceOfMerchant: verified, hasBusinessAuthority: verified };
+    if (!verified) state.verify = { hasPendingVerification: attempts.some(item => item.state === 'PENDING') };
+    if (req.path.endsWith('/voice_of_merchant_state')) state.name = resource + '/voiceOfMerchantState';
+    res.json(state);
 });
 
 export default router;

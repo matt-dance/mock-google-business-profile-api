@@ -1,0 +1,25 @@
+{
+  "accounts": [
+    { "name": "accounts/700", "accountName": "Example Bicycle Repair", "type": "LOCATION_GROUP", "role": "OWNER" }
+  ],
+  "locations": [
+    {
+      "name": "locations/702",
+      "storeCode": "WEST",
+      "title": "Example Bicycle Repair",
+      "storefrontAddress": { "regionCode": "US", "locality": "Example City", "addressLines": ["2 West Example Way"] },
+      "metadata": { "placeId": "mock-place-west" },
+      "openInfo": { "status": "OPEN" },
+      "websiteUri": "https://west.bicycle.example"
+    },
+    {
+      "name": "locations/701",
+      "storeCode": "EAST",
+      "title": "Example Bicycle Repair",
+      "storefrontAddress": { "regionCode": "US", "locality": "Example City", "addressLines": ["1 East Example Way"] },
+      "metadata": { "placeId": "mock-place-east" },
+      "openInfo": { "status": "OPEN" },
+      "websiteUri": "https://east.bicycle.example"
+    }
+  ]
+}
